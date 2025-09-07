@@ -1,0 +1,93 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:15
+    environment:
+      POSTGRES_DB: microservices_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:22.0
+    environment:
+      KEYCLOAK_ADMIN: admin
+      KEYCLOAK_ADMIN_PASSWORD: admin
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/microservices_db
+      KC_DB_USERNAME: postgres
+      KC_DB_PASSWORD: password
+    ports:
+      - "8080:8080"
+    depends_on:
+      - postgres
+    command: start-dev
+
+  product-service:
+    build:
+      context: .
+      dockerfile: cmd/product-service/Dockerfile
+    ports:
+      - "8081:8081"
+    depends_on:
+      - postgres
+      - redis
+      - keycloak
+    environment:
+      - DB_HOST=postgres
+      - REDIS_HOST=redis
+      - KEYCLOAK_URL=http://keycloak:8080
+
+  basket-service:
+    build:
+      context: .
+      dockerfile: cmd/basket-service/Dockerfile
+    ports:
+      - "8082:8082"
+    depends_on:
+      - postgres
+      - redis
+      - keycloak
+    environment:
+      - DB_HOST=postgres
+      - REDIS_HOST=redis
+      - KEYCLOAK_URL=http://keycloak:8080
+
+  payment-service:
+    build:
+      context: .
+      dockerfile: cmd/payment-service/Dockerfile
+    ports:
+      - "8083:8083"
+    depends_on:
+      - postgres
+      - redis
+      - keycloak
+    environment:
+      - DB_HOST=postgres
+      - REDIS_HOST=redis
+      - KEYCLOAK_URL=http://keycloak:8080
+
+  krakend:
+    image: devopsfaith/krakend:2.4
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./krakend.json:/etc/krakend/krakend.json
+    depends_on:
+      - product-service
+      - basket-service
+      - payment-service
+    command: ["run", "-d", "-c", "/etc/krakend/krakend.json"]
+
+volumes:
+  postgres_data:
